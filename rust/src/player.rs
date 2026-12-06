@@ -221,6 +221,31 @@ impl ICharacterBody3D for Player {
 
 #[godot_api]
 impl Player {
+    // ---- Read-only info, used by the automated tests (godot/tests/) ----
+    #[func]
+    pub fn get_health(&self) -> f32 {
+        self.health
+    }
+
+    #[func]
+    pub fn get_stamina(&self) -> f32 {
+        self.stamina
+    }
+
+    /// "Free", "Attacking", "Rolling", "Blocking", "Staggered" or "Dead".
+    #[func]
+    pub fn get_state_name(&self) -> GString {
+        let name = match self.state {
+            State::Free => "Free",
+            State::Attacking { .. } => "Attacking",
+            State::Rolling { .. } => "Rolling",
+            State::Blocking { .. } => "Blocking",
+            State::Staggered { .. } => "Staggered",
+            State::Dead => "Dead",
+        };
+        name.into()
+    }
+
     /// Called by an enemy when its blow reaches us. Returns what happened so the enemy can react.
     pub fn receive_attack(&mut self, damage: f32) -> DefenseResult {
         match self.state {

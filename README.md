@@ -1,4 +1,4 @@
-# Deus Vult: combat prototype v0.1
+# Deus Vult: combat prototype v0.2
 
 A tiny test arena to feel the combat: one crusader knight (you, white with a red cross),
 two enemy soldiers, some stone pillars. No story, no map, no real art yet: just the
@@ -91,6 +91,38 @@ holding the old code. Close Godot, build, and open it again.
 If Godot shows an error about **deus_vult.dll** not found, you skipped step 4 (or it failed):
 run `cargo build` and look for red `error` lines.
 
+## Automated combat tests
+
+The game can test itself. `godot/tests/run_tests.gd` plays 7 short fights with no window
+and checks that: enemies hit you if you stand still, light attacks hurt, heavy attacks
+break a guard, a well-timed parry stuns, an early block saves health but costs stamina,
+a roll dodges, and enemies can be killed. It takes about 10 seconds.
+
+In PowerShell, inside the `deus-vult` folder (use the path to *your* Godot "console" exe):
+```
+.\run_tests.ps1 -Godot "C:\Godot\Godot_v4.7-stable_win64_console.exe"
+```
+If PowerShell refuses to run scripts, run this once first:
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
+
+You should see seven `PASS` lines. A `FAIL` line says what broke, for example
+`enemy should be Stunned after a parry, was Recover` if the parry window got too small.
+
+## How we build with AI: change, test, review
+
+This is the loop for every change, whether you or Claude makes it:
+
+1. **One small change at a time.** "Make the roll a bit longer", not "redo combat".
+2. **Test:** run `run_tests.ps1` (the robot check), then press F5 and *feel* it yourself.
+   Tests catch broken rules; only you can tell if it feels good.
+3. **Review and save:** if it's better, save it with git (`git add -A` then
+   `git commit -m "Longer roll"`). If it's worse, throw it away with `git checkout .`
+4. **Show, don't just tell.** When asking for a feel change, share a reference: a short
+   For Honor parry clip, a screenshot, "like the Witcher 3 dodge".
+5. **Stay on capsules until combat is fun.** Art, map and story come after.
+
+When a new combat rule is added, a new test is added to `godot/tests/run_tests.gd` with it.
+
 ## What's in the code
 
 | File | What it does |
@@ -101,6 +133,8 @@ run `cargo build` and look for red `error` lines.
 | `rust/src/enemy.rs` | The enemy soldier's simple brain (chase, wind up, strike, guard). |
 | `rust/src/input.rs` | Creates the key bindings. |
 | `godot/main.tscn` | The arena scene. Open it in Godot to move things around. |
+| `godot/tests/run_tests.gd` | The automated combat tests. |
+| `run_tests.ps1` / `run_tests.sh` | Build + run the tests in one command. |
 
 **Armor piercing, as it works now:** enemies wear **mail**. Light slashes are *cut* damage
 (mail stops half). The heavy thrust is *pierce* damage (mail stops only 10%) and it breaks

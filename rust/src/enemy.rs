@@ -165,6 +165,44 @@ impl ICharacterBody3D for Enemy {
     }
 }
 
+#[godot_api]
+impl Enemy {
+    // ---- Used by the automated tests (godot/tests/) ----
+    #[func]
+    pub fn get_health(&self) -> f32 {
+        self.health
+    }
+
+    /// "Idle", "Chase", "Windup", "Recover", "Guard", "Stunned" or "Dead".
+    #[func]
+    pub fn get_state_name(&self) -> GString {
+        let name = match self.state {
+            State::Idle => "Idle",
+            State::Chase => "Chase",
+            State::Windup { .. } => "Windup",
+            State::Recover { .. } => "Recover",
+            State::Guard { .. } => "Guard",
+            State::Stunned { .. } => "Stunned",
+            State::Dead { .. } => "Dead",
+        };
+        name.into()
+    }
+
+    /// Test helper: make the enemy raise its guard right now.
+    #[func]
+    pub fn debug_force_guard(&mut self) {
+        if !self.is_dead() {
+            self.state = State::Guard { timer: 2.0 };
+        }
+    }
+
+    /// Test helper: stop this enemy from attacking (it still follows you).
+    #[func]
+    pub fn debug_set_passive(&mut self, passive: bool) {
+        self.attack_cooldown = if passive { 9999.0 } else { 0.0 };
+    }
+}
+
 impl Enemy {
     pub fn is_dead(&self) -> bool {
         matches!(self.state, State::Dead { .. })
