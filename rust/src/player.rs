@@ -5,8 +5,6 @@
 //! keys being pressed, and decide what happens next. This is called a "state machine"
 //! and it's how most action games handle combat.
 
-use std::f32::consts::PI;
-
 use godot::classes::{
     CharacterBody3D, ICharacterBody3D, Input, InputEvent, InputEventMouseButton,
     InputEventMouseMotion, Label, Node3D, SpringArm3D,
@@ -14,6 +12,7 @@ use godot::classes::{
 use godot::classes::input::MouseMode;
 use godot::prelude::*;
 
+use crate::anim::{show_only_props, CharacterAnim};
 use crate::combat::*;
 use crate::enemy::{Enemy, HitOutcome};
 use crate::input::setup_controls;
@@ -63,10 +62,14 @@ pub struct Player {
     message_timer: f32,
     /// Camera shake strength, fades to 0.
     shake: f32,
+    /// A short reaction animation ("Block_Hit", "Hit_A") that plays over walking/blocking.
+    reaction: Option<(&'static str, f32)>,
+    /// Set when a new attack or roll starts, so its animation restarts from the beginning.
+    restart_anim: bool,
 
     // Child nodes we look up once in `ready()`.
     model: Option<Gd<Node3D>>,
-    sword_pivot: Option<Gd<Node3D>>,
+    anim: Option<CharacterAnim>,
     camera_pivot: Option<Gd<Node3D>>,
     spring_arm: Option<Gd<SpringArm3D>>,
 }
@@ -84,8 +87,10 @@ impl ICharacterBody3D for Player {
             message: String::new(),
             message_timer: 0.0,
             shake: 0.0,
+            reaction: None,
+            restart_anim: false,
             model: None,
-            sword_pivot: None,
+            anim: None,
             camera_pivot: None,
             spring_arm: None,
         }
@@ -96,7 +101,14 @@ impl ICharacterBody3D for Player {
         setup_controls();
         self.base_mut().add_to_group("player");
         self.model = Some(self.base().get_node_as::<Node3D>("Model"));
-        self.sword_pivot = Some(self.base().get_node_as::<Node3D>("Model/SwordPivot"));
+        // The knight model (from KayKit). Keep the sword and the badge shield, hide the rest.
+        let knight = self.base().get_node_as::<Node3D>("Model/Knight");
+        show_only_props(
+            &knight,
+            &["1H_Sword", "1H_Sword_Offhand", "2H_Sword", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield"],
+            &["1H_Sword", "Badge_Shield"],
+        );
+        self.anim = CharacterAnim::new(&knight);
         self.camera_pivot = Some(self.base().get_node_as::<Node3D>("CameraPivot"));
         self.spring_arm = Some(self.base().get_node_as::<SpringArm3D>("CameraPivot/SpringArm3D"));
         Input::singleton().set_mouse_mode(MouseMode::CAPTURED);
@@ -133,6 +145,7 @@ impl ICharacterBody3D for Player {
                 self.base().get_tree().reload_current_scene();
             }
             self.apply_gravity_and_move(Vector3::ZERO, dt);
+            self.update_animation(Vector3::ZERO);
             self.update_hud();
             return;
         }
@@ -168,7 +181,6 @@ impl ICharacterBody3D for Player {
                 if timer < stats.windup {
                     horizontal = self.facing() * 1.5;
                 }
-                self.animate_sword_attack(kind, timer / (stats.windup + stats.recovery));
                 if timer >= stats.windup + stats.recovery {
                     State::Free
                 } else {
@@ -180,9 +192,7 @@ impl ICharacterBody3D for Player {
                 // Fast at the start, slowing down at the end.
                 let t = (timer / ROLL_TIME).min(1.0);
                 horizontal = dir * ROLL_SPEED * (1.0 - t * 0.6);
-                self.spin_model_for_roll(t);
                 if timer >= ROLL_TIME {
-                    self.reset_model_tilt();
                     State::Free
                 } else {
                     State::Rolling { dir, timer }
@@ -190,7 +200,6 @@ impl ICharacterBody3D for Player {
             }
             State::Blocking { timer } => {
                 horizontal = move_dir * WALK_SPEED * 0.4;
-                self.pose_sword_block();
                 if input.is_action_pressed("block") {
                     State::Blocking { timer: timer + dt }
                 } else {
@@ -204,9 +213,6 @@ impl ICharacterBody3D for Player {
             State::Dead => State::Dead,
         };
 
-        if matches!(self.state, State::Free) {
-            self.pose_sword_rest();
-        }
         if self.lock_target.is_some() {
             self.follow_lock_target(dt);
         }
@@ -214,6 +220,8 @@ impl ICharacterBody3D for Player {
         self.regen_stamina(dt);
         self.apply_gravity_and_move(horizontal, dt);
         self.update_camera_shake(dt);
+        self.update_reaction(dt);
+        self.update_animation(horizontal);
         self.message_timer -= dt;
         self.update_hud();
     }
@@ -263,6 +271,7 @@ impl Player {
                 if self.stamina >= BLOCK_STAMINA_COST {
                     self.spend_stamina(BLOCK_STAMINA_COST);
                     self.show_message("Blocked");
+                    self.reaction = Some(("Block_Hit", 0.4));
                     DefenseResult::Blocked
                 } else {
                     // Out of stamina: the guard breaks and you take the hit.
@@ -276,6 +285,9 @@ impl Player {
             }
             _ => {
                 self.take_damage(damage);
+                if self.state != State::Dead {
+                    self.reaction = Some(("Hit_A", 0.35));
+                }
                 DefenseResult::Hit
             }
         }
@@ -295,6 +307,7 @@ impl Player {
             self.spend_stamina(ROLL_STAMINA);
             // Roll where you're steering, or backwards if no key is held.
             let dir = if move_dir.length() > 0.1 { move_dir } else { -self.facing() };
+            self.restart_anim = true;
             return State::Rolling { dir: dir.normalized(), timer: 0.0 };
         }
         for (action, kind) in [("attack_light", AttackKind::Light), ("attack_heavy", AttackKind::Heavy)] {
@@ -302,6 +315,7 @@ impl Player {
             if input.is_action_just_pressed(action) && self.stamina >= cost {
                 self.spend_stamina(cost);
                 self.warn_enemies(kind);
+                self.restart_anim = true;
                 return State::Attacking { kind, timer: 0.0, hit_done: false };
             }
         }
@@ -365,11 +379,6 @@ impl Player {
             self.state = State::Dead;
             self.lock_target = None;
             self.show_message("You died. Press R to try again");
-            // Tip the knight over.
-            if let Some(model) = self.model.as_mut() {
-                let yaw = model.get_rotation().y;
-                model.set_rotation(Vector3::new(PI / 2.0, yaw, 0.0));
-            }
         }
     }
 
@@ -473,50 +482,69 @@ impl Player {
         pivot.set_rotation(rot);
     }
 
-    // ---- Simple sword "animations" made in code (real animations come later) ----
+    // ---- Animations (from the KayKit model) ----
 
-    fn animate_sword_attack(&mut self, kind: AttackKind, progress: f32) {
-        let p = progress.clamp(0.0, 1.0);
-        let pivot = self.sword_pivot.as_mut().unwrap();
-        match kind {
-            // A wide slash from right to left.
-            AttackKind::Light => {
-                pivot.set_rotation(Vector3::new(-0.3, 1.2 - p * 2.6, 0.0));
-                pivot.set_position(Vector3::new(0.0, 0.2, 0.0));
+    /// Pick the animation that matches what the knight is doing right now.
+    fn update_animation(&mut self, velocity: Vector3) {
+        let facing = self.facing();
+        let restart = std::mem::take(&mut self.restart_anim);
+        let locked = self.lock_target.is_some();
+        let Some(anim) = self.anim.as_mut() else { return };
+        let speed = velocity.length();
+
+        match self.state {
+            State::Attacking { kind, .. } => {
+                let stats = attack_stats(kind);
+                let name = match kind {
+                    AttackKind::Light => "1H_Melee_Attack_Slice_Horizontal",
+                    AttackKind::Heavy => "1H_Melee_Attack_Stab",
+                };
+                // Speed the animation up/down so it lasts exactly as long as the attack.
+                let rate = anim.length(name) / (stats.windup + stats.recovery);
+                anim.play(name, rate, restart);
             }
-            // Pull back, then thrust forward.
-            AttackKind::Heavy => {
-                let reach = if p < 0.5 { -p * 0.8 } else { -0.4 + (p - 0.5) * 2.4 };
-                pivot.set_rotation(Vector3::new(0.0, 0.0, 0.0));
-                pivot.set_position(Vector3::new(0.0, 0.2, -reach));
+            State::Rolling { dir, .. } => {
+                let name = Self::direction_anim(dir, facing, ["Dodge_Forward", "Dodge_Backward", "Dodge_Left", "Dodge_Right"]);
+                let rate = anim.length(name) / ROLL_TIME;
+                anim.play(name, rate, restart);
             }
+            State::Dead => anim.play("Death_A", 1.0, false),
+            State::Staggered { .. } => anim.play("Hit_B", 1.0, false),
+            _ if self.reaction.is_some() => {
+                let (name, _) = self.reaction.unwrap();
+                anim.play(name, 1.0, false);
+            }
+            State::Blocking { .. } => anim.play("Blocking", 1.0, false),
+            State::Free if speed < 0.1 => anim.play("Idle", 1.0, false),
+            State::Free if locked => {
+                // Locked on: step sideways and backwards while facing the enemy.
+                let name = Self::direction_anim(velocity, facing, ["Walking_A", "Walking_Backwards", "Running_Strafe_Left", "Running_Strafe_Right"]);
+                anim.play(name, 1.0, false);
+            }
+            State::Free if speed > WALK_SPEED + 0.5 => anim.play("Running_A", 1.0, false),
+            State::Free => anim.play("Walking_A", 1.3, false),
         }
     }
 
-    fn pose_sword_block(&mut self) {
-        let pivot = self.sword_pivot.as_mut().unwrap();
-        pivot.set_position(Vector3::new(0.0, 0.5, 0.0));
-        pivot.set_rotation(Vector3::new(0.0, 0.0, PI / 2.0));
+    /// Choose between forward / back / left / right versions of an animation.
+    fn direction_anim(dir: Vector3, facing: Vector3, names: [&'static str; 4]) -> &'static str {
+        let right = Vector3::new(-facing.z, 0.0, facing.x);
+        let d = dir.normalized();
+        let (fwd, side) = (d.dot(facing), d.dot(right));
+        if fwd.abs() >= side.abs() {
+            if fwd >= 0.0 { names[0] } else { names[1] }
+        } else if side < 0.0 {
+            names[2]
+        } else {
+            names[3]
+        }
     }
 
-    fn pose_sword_rest(&mut self) {
-        let pivot = self.sword_pivot.as_mut().unwrap();
-        pivot.set_position(Vector3::new(0.0, 0.1, 0.0));
-        pivot.set_rotation(Vector3::new(-0.4, 0.0, 0.0));
-    }
-
-    fn spin_model_for_roll(&mut self, t: f32) {
-        let model = self.model.as_mut().unwrap();
-        let mut rot = model.get_rotation();
-        rot.x = -t * PI * 2.0;
-        model.set_rotation(rot);
-    }
-
-    fn reset_model_tilt(&mut self) {
-        let model = self.model.as_mut().unwrap();
-        let mut rot = model.get_rotation();
-        rot.x = 0.0;
-        model.set_rotation(rot);
+    fn update_reaction(&mut self, dt: f32) {
+        if let Some((name, timer)) = self.reaction {
+            let timer = timer - dt;
+            self.reaction = if timer > 0.0 { Some((name, timer)) } else { None };
+        }
     }
 
     // ---- Feedback: camera shake and on-screen text ----

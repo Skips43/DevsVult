@@ -1,8 +1,14 @@
-# Deus Vult: combat prototype v0.2
+# Deus Vult: combat prototype v0.3
 
-A tiny test arena to feel the combat: one crusader knight (you, white with a red cross),
-two enemy soldiers, some stone pillars. No story, no map, no real art yet: just the
-fighting. Everything is boxes and capsules on purpose. Art comes much later.
+A tiny test arena to feel the combat: your knight against two barbarians, some stone
+pillars. No story, no map, no final art yet: just the fighting.
+
+**About the characters:** the knight and barbarians are free **placeholder** models from
+[KayKit Adventurers](https://kaylousberg.itch.io/kaykit-adventurers) by Kay Lousberg (CC0, free
+for any use; license in `godot/assets/characters/`). They're cartoony, not the realistic
+Witcher look we want later, but they come with 76 animations (walk, run, slash, stab, block,
+dodge, hit, death) so the combat now *looks* like combat. Swapping in realistic models later
+mostly means changing the animation names in `rust/src/player.rs` and `rust/src/enemy.rs`.
 
 Built with **Godot 4.7** (the engine) and **Rust** (all game rules), connected by
 **godot-rust (gdext 0.5)**.
@@ -23,56 +29,72 @@ Built with **Godot 4.7** (the engine) and **Rust** (all game rules), connected b
 | R | Restart after dying |
 | Esc | Free the mouse (click the window to grab it again) |
 
-**Read the enemy colors:** brown = normal, **red = about to strike** (parry or roll now!),
+**Read the enemy glow:** no glow = normal, **red = about to strike** (parry or roll now!),
 blue = guarding (use the heavy attack), yellow = stunned (hit it!), white flash = you hit it.
 
 ---
 
-## How to run it on your PC (Windows), step by step
+## How to run it on Ubuntu, step by step
 
 You do steps 1 to 3 only once.
 
 ### 1. Install Rust
-1. Go to https://rustup.rs and download **rustup-init.exe**.
-2. Run it. If it says you need the **Visual Studio C++ Build Tools**, let it install them
-   (pick "Quick install"). This takes a while and may need a restart.
-3. When it asks, choose **1) Proceed with standard installation**.
-4. Check it worked: open **PowerShell** (Start menu, type "PowerShell") and type:
-   ```
-   cargo --version
-   ```
-   You should see something like `cargo 1.9x.x`. If it says "not recognized", close
-   PowerShell and open it again.
+Open a **Terminal** (Ctrl+Alt+T) and run these one at a time:
+```
+sudo apt update
+sudo apt install build-essential curl git
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+When it asks, press **Enter** for the standard installation. Then close the Terminal,
+open a new one, and check it worked:
+```
+cargo --version
+```
 
 ### 2. Install Godot
-1. Go to https://godotengine.org/download and download **Godot Engine 4.7** for Windows
-   (the normal one, **not** the ".NET" version).
-2. It's a zip file. Unzip it anywhere, for example `C:\Godot\`. There's no installer:
-   you just double-click the `.exe` to start Godot.
+1. Go to https://godotengine.org/download/linux and download **Godot Engine 4.7**
+   (the normal one, **not** ".NET").
+2. Unzip it, for example into `~/Godot/`. Make it runnable once:
+   ```
+   chmod +x ~/Godot/Godot_v4.7-stable_linux.x86_64
+   ```
+3. Start it by double-clicking it, or from the Terminal:
+   `~/Godot/Godot_v4.7-stable_linux.x86_64`
 
-### 3. Put the project somewhere
-Unzip / copy this `deus-vult` folder to, for example, `C:\Games\deus-vult`.
+### 3. Get the code
+```
+cd ~
+git clone https://github.com/Skips43/DevsVult.git
+```
 Inside you'll see:
 ```
-deus-vult/
+DevsVult/
   rust/      <- the game code (Rust). You'll edit files in rust/src/
-  godot/     <- the Godot project (scene, settings)
+  godot/     <- the Godot project (scene, settings, 3D models)
   README.md  <- this file
 ```
 
 ### 4. Build the Rust code
-In PowerShell:
 ```
-cd C:\Games\deus-vult\rust
+cd ~/DevsVult/rust
 cargo build
 ```
-The first time takes a few minutes (it downloads and compiles godot-rust). After that it
-takes seconds. It's done when you see `Finished`.
+The first time takes a few minutes. It's done when you see `Finished`.
 
 ### 5. Open and play in Godot
 1. Start Godot. In the Project Manager click **Import**.
-2. Pick the file `C:\Games\deus-vult\godot\project.godot` and click **Import & Edit**.
+2. Pick `~/DevsVult/godot/project.godot` and click **Import & Edit**.
 3. Press **F5** (or the ▶ Play button, top right). Fight!
+
+### Getting new versions
+When new changes are pushed to GitHub, update your copy with:
+```
+cd ~/DevsVult
+git pull
+cd rust && cargo build
+```
+(On Windows the steps are the same idea: install Rust from rustup.rs, download Godot for
+Windows, and use `run_tests.ps1` instead of `run_tests.sh`.)
 
 ---
 
@@ -82,13 +104,12 @@ takes seconds. It's done when you see `Finished`.
    extension is the easiest choice (free, shows errors as you type).
 2. Change something. Start with `rust/src/combat.rs`: every number there is commented.
    Try making the parry window bigger (`PARRY_WINDOW`) or the enemy faster (`ENEMY_SPEED`).
-3. Close the running game window, then in PowerShell run `cargo build` again.
+3. Close the running game window, then in the Terminal (inside `rust/`) run `cargo build` again.
 4. Back in Godot press **F5**.
 
-If `cargo build` says **"Access is denied"** or **"being used by another process"**, Godot is
-holding the old code. Close Godot, build, and open it again.
+If Godot still runs the old code after a build, close Godot and open it again.
 
-If Godot shows an error about **deus_vult.dll** not found, you skipped step 4 (or it failed):
+If Godot shows an error about **libdeus_vult.so** not found, you skipped step 4 (or it failed):
 run `cargo build` and look for red `error` lines.
 
 ## Automated combat tests
@@ -98,12 +119,10 @@ and checks that: enemies hit you if you stand still, light attacks hurt, heavy a
 break a guard, a well-timed parry stuns, an early block saves health but costs stamina,
 a roll dodges, and enemies can be killed. It takes about 10 seconds.
 
-In PowerShell, inside the `deus-vult` folder (use the path to *your* Godot "console" exe):
+In the Terminal, inside the `DevsVult` folder (use the path to *your* Godot):
 ```
-.\run_tests.ps1 -Godot "C:\Godot\Godot_v4.7-stable_win64_console.exe"
+./run_tests.sh ~/Godot/Godot_v4.7-stable_linux.x86_64
 ```
-If PowerShell refuses to run scripts, run this once first:
-`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
 
 You should see seven `PASS` lines. A `FAIL` line says what broke, for example
 `enemy should be Stunned after a parry, was Recover` if the parry window got too small.
@@ -113,7 +132,7 @@ You should see seven `PASS` lines. A `FAIL` line says what broke, for example
 This is the loop for every change, whether you or Claude makes it:
 
 1. **One small change at a time.** "Make the roll a bit longer", not "redo combat".
-2. **Test:** run `run_tests.ps1` (the robot check), then press F5 and *feel* it yourself.
+2. **Test:** run `./run_tests.sh` (the robot check), then press F5 and *feel* it yourself.
    Tests catch broken rules; only you can tell if it feels good.
 3. **Review and save:** if it's better, save it with git (`git add -A` then
    `git commit -m "Longer roll"`). If it's worse, throw it away with `git checkout .`
@@ -132,6 +151,8 @@ When a new combat rule is added, a new test is added to `godot/tests/run_tests.g
 | `rust/src/player.rs` | Your knight: movement, camera, lock-on, attacks, block, parry, roll. |
 | `rust/src/enemy.rs` | The enemy soldier's simple brain (chase, wind up, strike, guard). |
 | `rust/src/input.rs` | Creates the key bindings. |
+| `rust/src/anim.rs` | Plays the models' animations and the colored glow. |
+| `godot/assets/characters/` | The 3D models (Knight, Barbarian). |
 | `godot/main.tscn` | The arena scene. Open it in Godot to move things around. |
 | `godot/tests/run_tests.gd` | The automated combat tests. |
 | `run_tests.ps1` / `run_tests.sh` | Build + run the tests in one command. |

@@ -1,9 +1,13 @@
 [gd_scene format=3]
 
+[ext_resource type="PackedScene" path="res://assets/characters/Knight.glb" id="knight"]
+[ext_resource type="PackedScene" path="res://assets/characters/Barbarian.glb" id="barbarian"]
+
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
-sky_top_color = Color(0.36, 0.48, 0.66, 1)
-sky_horizon_color = Color(0.78, 0.72, 0.62, 1)
-ground_horizon_color = Color(0.78, 0.72, 0.62, 1)
+sky_top_color = Color(0.22, 0.36, 0.58, 1)
+sky_horizon_color = Color(0.62, 0.6, 0.56, 1)
+ground_bottom_color = Color(0.2, 0.17, 0.13, 1)
+ground_horizon_color = Color(0.62, 0.6, 0.56, 1)
 
 [sub_resource type="Sky" id="sky"]
 sky_material = SubResource("sky_mat")
@@ -12,13 +16,17 @@ sky_material = SubResource("sky_mat")
 background_mode = 2
 sky = SubResource("sky")
 ambient_light_source = 3
-tonemap_mode = 2
+ambient_light_energy = 0.6
+tonemap_mode = 3
+tonemap_white = 6.0
+ssao_enabled = true
 fog_enabled = true
-fog_light_color = Color(0.75, 0.7, 0.6, 1)
+fog_light_color = Color(0.6, 0.58, 0.52, 1)
 fog_density = 0.004
 
 [sub_resource type="StandardMaterial3D" id="ground_mat"]
-albedo_color = Color(0.55, 0.47, 0.33, 1)
+albedo_color = Color(0.32, 0.27, 0.19, 1)
+roughness = 0.95
 
 [sub_resource type="BoxMesh" id="ground_mesh"]
 material = SubResource("ground_mat")
@@ -28,7 +36,7 @@ size = Vector3(80, 1, 80)
 size = Vector3(80, 1, 80)
 
 [sub_resource type="StandardMaterial3D" id="stone_mat"]
-albedo_color = Color(0.6, 0.58, 0.54, 1)
+albedo_color = Color(0.42, 0.4, 0.37, 1)
 
 [sub_resource type="BoxMesh" id="pillar_mesh"]
 material = SubResource("stone_mat")
@@ -41,38 +49,6 @@ size = Vector3(1.5, 5, 1.5)
 radius = 0.4
 height = 1.8
 
-[sub_resource type="StandardMaterial3D" id="player_mat"]
-albedo_color = Color(0.85, 0.85, 0.8, 1)
-
-[sub_resource type="CapsuleMesh" id="player_mesh"]
-material = SubResource("player_mat")
-radius = 0.4
-height = 1.8
-
-[sub_resource type="StandardMaterial3D" id="cross_mat"]
-albedo_color = Color(0.75, 0.05, 0.05, 1)
-
-[sub_resource type="BoxMesh" id="cross_v"]
-material = SubResource("cross_mat")
-size = Vector3(0.1, 0.6, 0.02)
-
-[sub_resource type="BoxMesh" id="cross_h"]
-material = SubResource("cross_mat")
-size = Vector3(0.45, 0.1, 0.02)
-
-[sub_resource type="CapsuleMesh" id="enemy_mesh"]
-radius = 0.4
-height = 1.8
-
-[sub_resource type="StandardMaterial3D" id="steel_mat"]
-albedo_color = Color(0.8, 0.82, 0.86, 1)
-metallic = 0.9
-roughness = 0.3
-
-[sub_resource type="BoxMesh" id="sword_mesh"]
-material = SubResource("steel_mat")
-size = Vector3(0.06, 0.06, 1.1)
-
 [node name="Main" type="Node3D"]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
@@ -80,7 +56,8 @@ environment = SubResource("env")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866, -0.25, 0.433, 0, 0.866, 0.5, -0.5, -0.433, 0.75, 0, 10, 0)
-light_energy = 1.2
+light_color = Color(1, 0.94, 0.84, 1)
+light_energy = 1.0
 shadow_enabled = true
 
 [node name="Ground" type="StaticBody3D" parent="."]
@@ -127,23 +104,8 @@ shape = SubResource("body_shape")
 
 [node name="Model" type="Node3D" parent="Player"]
 
-[node name="Body" type="MeshInstance3D" parent="Player/Model"]
-mesh = SubResource("player_mesh")
-
-[node name="CrossV" type="MeshInstance3D" parent="Player/Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, -0.4)
-mesh = SubResource("cross_v")
-
-[node name="CrossH" type="MeshInstance3D" parent="Player/Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, -0.4)
-mesh = SubResource("cross_h")
-
-[node name="SwordPivot" type="Node3D" parent="Player/Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
-
-[node name="Sword" type="MeshInstance3D" parent="Player/Model/SwordPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, -0.1, -0.6)
-mesh = SubResource("sword_mesh")
+[node name="Knight" parent="Player/Model" instance=ExtResource("knight")]
+transform = Transform3D(-0.8, 0, 0, 0, 0.8, 0, 0, 0, -0.8, 0, -0.9, 0)
 
 [node name="CameraPivot" type="Node3D" parent="Player"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
@@ -163,15 +125,8 @@ shape = SubResource("body_shape")
 
 [node name="Model" type="Node3D" parent="Enemy1"]
 
-[node name="Body" type="MeshInstance3D" parent="Enemy1/Model"]
-mesh = SubResource("enemy_mesh")
-
-[node name="SwordPivot" type="Node3D" parent="Enemy1/Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
-
-[node name="Sword" type="MeshInstance3D" parent="Enemy1/Model/SwordPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, -0.1, -0.6)
-mesh = SubResource("sword_mesh")
+[node name="Barbarian" parent="Enemy1/Model" instance=ExtResource("barbarian")]
+transform = Transform3D(-0.8, 0, 0, 0, 0.8, 0, 0, 0, -0.8, 0, -0.9, 0)
 
 [node name="HealthLabel" type="Label3D" parent="Enemy1"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
@@ -187,15 +142,8 @@ shape = SubResource("body_shape")
 
 [node name="Model" type="Node3D" parent="Enemy2"]
 
-[node name="Body" type="MeshInstance3D" parent="Enemy2/Model"]
-mesh = SubResource("enemy_mesh")
-
-[node name="SwordPivot" type="Node3D" parent="Enemy2/Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
-
-[node name="Sword" type="MeshInstance3D" parent="Enemy2/Model/SwordPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, -0.1, -0.6)
-mesh = SubResource("sword_mesh")
+[node name="Barbarian" parent="Enemy2/Model" instance=ExtResource("barbarian")]
+transform = Transform3D(-0.8, 0, 0, 0, 0.8, 0, 0, 0, -0.8, 0, -0.9, 0)
 
 [node name="HealthLabel" type="Label3D" parent="Enemy2"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)

@@ -4,11 +4,10 @@
 //! warning: its body glows RED during the wind-up. That's your cue to parry
 //! (tap right click just before the blow lands) or roll away (Space).
 
-use godot::classes::{
-    CharacterBody3D, ICharacterBody3D, Label3D, MeshInstance3D, Node3D, StandardMaterial3D,
-};
+use godot::classes::{CharacterBody3D, ICharacterBody3D, Label3D, Node3D};
 use godot::prelude::*;
 
+use crate::anim::{show_only_props, CharacterAnim, Tint};
 use crate::combat::*;
 use crate::player::{DefenseResult, Player};
 
@@ -54,9 +53,11 @@ pub struct Enemy {
     flash_timer: f32,
 
     model: Option<Gd<Node3D>>,
-    sword_pivot: Option<Gd<Node3D>>,
     label: Option<Gd<Label3D>>,
-    material: Option<Gd<StandardMaterial3D>>,
+    anim: Option<CharacterAnim>,
+    tint: Option<Tint>,
+    /// Set when an attack starts, so its animation restarts from the beginning.
+    restart_anim: bool,
 }
 
 #[godot_api]
@@ -70,22 +71,26 @@ impl ICharacterBody3D for Enemy {
             attack_cooldown: 1.0,
             flash_timer: 0.0,
             model: None,
-            sword_pivot: None,
             label: None,
-            material: None,
+            anim: None,
+            tint: None,
+            restart_anim: false,
         }
     }
 
     fn ready(&mut self) {
         self.base_mut().add_to_group("enemies");
         self.model = Some(self.base().get_node_as::<Node3D>("Model"));
-        self.sword_pivot = Some(self.base().get_node_as::<Node3D>("Model/SwordPivot"));
         self.label = Some(self.base().get_node_as::<Label3D>("HealthLabel"));
-        // Give this enemy its own material so we can change its color.
-        let material = StandardMaterial3D::new_gd();
-        let mut body = self.base().get_node_as::<MeshInstance3D>("Model/Body");
-        body.set_material_override(&material);
-        self.material = Some(material);
+        // The barbarian model (from KayKit): one-handed axe and round shield.
+        let body = self.base().get_node_as::<Node3D>("Model/Barbarian");
+        show_only_props(
+            &body,
+            &["1H_Axe", "1H_Axe_Offhand", "2H_Axe", "Barbarian_Round_Shield", "Mug"],
+            &["1H_Axe", "Barbarian_Round_Shield"],
+        );
+        self.anim = CharacterAnim::new(&body);
+        self.tint = Some(Tint::new(&body));
     }
 
     fn physics_process(&mut self, delta: f64) {
@@ -118,6 +123,7 @@ impl ICharacterBody3D for Enemy {
                         horizontal = to_player * ENEMY_SPEED;
                     }
                     if distance <= ENEMY_ATTACK_RANGE && self.attack_cooldown <= 0.0 {
+                        self.restart_anim = true;
                         State::Windup { timer: ENEMY_WINDUP }
                     } else {
                         State::Chase
@@ -127,8 +133,6 @@ impl ICharacterBody3D for Enemy {
             State::Windup { timer } => {
                 self.face(to_player, dt * 4.0);
                 let timer = timer - dt;
-                // Raise the sword over the head while winding up.
-                self.pose_sword(1.0 - timer / ENEMY_WINDUP);
                 if timer <= 0.0 {
                     self.swing_at_player(player, distance, to_player)
                 } else {
@@ -157,10 +161,8 @@ impl ICharacterBody3D for Enemy {
             }
         };
 
-        if !matches!(self.state, State::Windup { .. }) {
-            self.pose_sword(0.0);
-        }
         self.move_body(horizontal, dt);
+        self.update_animation(horizontal);
         self.update_look();
     }
 }
@@ -251,10 +253,8 @@ impl Enemy {
         if self.health <= 0.0 {
             self.state = State::Dead { timer: 3.0 };
             self.base_mut().remove_from_group("enemies");
-            if let Some(model) = self.model.as_mut() {
-                let y = model.get_rotation().y;
-                model.set_rotation(Vector3::new(-std::f32::consts::FRAC_PI_2, y, 0.0));
-            }
+            // Stop blocking the way once dead.
+            self.base_mut().set_collision_layer(0);
         }
     }
 
@@ -304,27 +304,41 @@ impl Enemy {
         self.base_mut().move_and_slide();
     }
 
-    /// 0.0 = sword lowered, 1.0 = raised high, ready to chop down.
-    fn pose_sword(&mut self, raise: f32) {
-        let pivot = self.sword_pivot.as_mut().unwrap();
-        pivot.set_rotation(Vector3::new(-0.4 + raise * 2.2, 0.0, 0.0));
+    /// Pick the animation that matches what the enemy is doing.
+    fn update_animation(&mut self, velocity: Vector3) {
+        let restart = std::mem::take(&mut self.restart_anim);
+        let Some(anim) = self.anim.as_mut() else { return };
+        match self.state {
+            State::Idle => anim.play("Idle", 1.0, false),
+            State::Chase if velocity.length() > 0.1 => anim.play("Running_A", 0.9, false),
+            State::Chase => anim.play("Idle", 1.0, false),
+            State::Windup { .. } => {
+                // The chop's axe lands about halfway through the animation:
+                // slow it so that moment matches the end of the wind-up.
+                let rate = anim.length("1H_Melee_Attack_Chop") * 0.5 / ENEMY_WINDUP;
+                anim.play("1H_Melee_Attack_Chop", rate, restart);
+            }
+            State::Recover { .. } => {} // let the chop finish
+            State::Guard { .. } => anim.play("Blocking", 1.0, false),
+            State::Stunned { .. } => anim.play("Hit_B", 0.6, false),
+            State::Dead { .. } => anim.play("Death_A", 1.0, false),
+        }
     }
 
     /// Color tells you what the enemy is doing. Text above its head shows health.
     fn update_look(&mut self) {
         let color = if self.flash_timer > 0.0 {
-            Color::WHITE
+            Some(Color::from_rgba(1.0, 1.0, 1.0, 0.6)) // white flash: you hit it
         } else {
             match self.state {
-                State::Windup { .. } => Color::from_rgb(0.9, 0.1, 0.1),  // red: about to hit!
-                State::Stunned { .. } => Color::from_rgb(0.9, 0.8, 0.2), // yellow: dazed, attack now
-                State::Guard { .. } => Color::from_rgb(0.2, 0.4, 0.9),   // blue: guarding
-                State::Dead { .. } => Color::from_rgb(0.2, 0.2, 0.2),
-                _ => Color::from_rgb(0.45, 0.35, 0.25),                  // brown: normal
+                State::Windup { .. } => Some(Color::from_rgba(1.0, 0.05, 0.05, 0.5)), // red: about to hit!
+                State::Stunned { .. } => Some(Color::from_rgba(1.0, 0.85, 0.1, 0.45)), // yellow: dazed, attack now
+                State::Guard { .. } => Some(Color::from_rgba(0.2, 0.45, 1.0, 0.4)),  // blue: guarding
+                _ => None,                                                             // normal colors
             }
         };
-        if let Some(material) = self.material.as_mut() {
-            material.set_albedo(color);
+        if let Some(tint) = self.tint.as_mut() {
+            tint.set(color);
         }
         let text = if self.is_dead() {
             String::new()

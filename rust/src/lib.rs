@@ -7,6 +7,7 @@
 
 use godot::prelude::*;
 
+mod anim; // plays the 3D models' animations, colors them
 mod combat; // numbers for attacks, armor and stamina (easy to tweak!)
 mod enemy; // a simple enemy soldier with basic AI
 mod input; // creates the key bindings (WASD, mouse buttons...)
