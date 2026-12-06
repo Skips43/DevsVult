@@ -1,4 +1,15 @@
-# Rust build output (big, rebuilt by `cargo build`)
-rust/target/
-# Godot's cache (rebuilt when you open the project)
-godot/.godot/
+# ---- Unreal Engine (rebuilt automatically, never commit) ----
+unreal/Binaries/
+unreal/Intermediate/
+unreal/Saved/
+unreal/DerivedDataCache/
+unreal/.vs/
+unreal/*.sln
+unreal/*.VC.db
+unreal/*.VC.opendb
+unreal/.vscode/
+unreal/.idea/
+
+# ---- Old Godot + Rust version ----
+godot-legacy/rust/target/
+godot-legacy/godot/.godot/
