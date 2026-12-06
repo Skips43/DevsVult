@@ -1,0 +1,15 @@
+; Godot project settings. You normally change these inside the Godot editor.
+config_version=5
+
+[application]
+config/name="Deus Vult"
+config/description="Combat prototype: movement, attacks, parry, roll."
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7")
+
+[display]
+window/size/viewport_width=1600
+window/size/viewport_height=900
+
+[rendering]
+anti_aliasing/quality/msaa_3d=2

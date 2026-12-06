@@ -1,0 +1,4 @@
+# Rust build output (big, rebuilt by `cargo build`)
+rust/target/
+# Godot's cache (rebuilt when you open the project)
+godot/.godot/

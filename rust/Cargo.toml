@@ -1,0 +1,11 @@
+[package]
+name = "deus_vult"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+# "cdylib" builds a library file (.dll on Windows) that Godot loads.
+crate-type = ["cdylib"]
+
+[dependencies]
+godot = "0.5"
