@@ -65,11 +65,11 @@ ADVFighter::ADVFighter()
 	Shield = MakePart(TEXT("Shield"), ShieldArm, CubeMesh, FVector::ZeroVector, FVector(0.08f, 0.6f, 0.8f));
 }
 
-UStaticMeshComponent* ADVFighter::MakePart(FName Name, USceneComponent* Parent, UStaticMesh* Mesh, const FVector& Location, const FVector& Scale)
+UStaticMeshComponent* ADVFighter::MakePart(FName Name, USceneComponent* Parent, UStaticMesh* PartMesh, const FVector& Location, const FVector& Scale)
 {
 	UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
 	Part->SetupAttachment(Parent);
-	Part->SetStaticMesh(Mesh);
+	Part->SetStaticMesh(PartMesh);
 	Part->SetRelativeLocation(Location);
 	Part->SetRelativeScale3D(Scale);
 	// Only the capsule collides. The shapes are just for looks.

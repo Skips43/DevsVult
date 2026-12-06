@@ -94,7 +94,7 @@ protected:
 	TObjectPtr<UStaticMesh> SphereMesh;
 
 private:
-	UStaticMeshComponent* MakePart(FName Name, USceneComponent* Parent, UStaticMesh* Mesh, const FVector& Location, const FVector& Scale);
+	UStaticMeshComponent* MakePart(FName Name, USceneComponent* Parent, UStaticMesh* PartMesh, const FVector& Location, const FVector& Scale);
 	UMaterialInstanceDynamic* Paint(UStaticMeshComponent* Part, const FLinearColor& Color);
 
 	UPROPERTY()
